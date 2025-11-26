@@ -22,6 +22,7 @@ fi
 
 upload_pipeline() {
     VLLM_COMMIT_HASH=$(git ls-remote https://github.com/vllm-project/vllm.git HEAD | awk '{ print $1}')
+    VLLM_COMMIT_HASH=6330f9477db214477004df6546f86e3f14f8eab9
     buildkite-agent meta-data set "VLLM_COMMIT_HASH" "${VLLM_COMMIT_HASH}"
     echo "Using vllm commit hash: $(buildkite-agent meta-data get "VLLM_COMMIT_HASH")"
     # buildkite-agent pipeline upload .buildkite/pipeline_jax.yml
