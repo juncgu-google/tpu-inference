@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Callable, Iterable, List, Literal, Optional, Tuple
 
 import jax
+import jax.numpy as jnp
 from vllm.config import get_current_vllm_config
 from vllm.distributed.kv_transfer.kv_connector.factory import \
     KVConnectorFactory
@@ -246,7 +247,7 @@ def jitted_insert_kv_cache_slices(
     """
 
     def _update_layer(cache, slices):
-        """The function to apply to each layer's cache and slices."""
+        """
         # new_shape = (1, block_size, *slices[0].shape[1:])
         for (i, block_idx) in enumerate(block_numbers):
             # reshaped_block = slices[i].reshape(new_shape)
@@ -256,5 +257,26 @@ def jitted_insert_kv_cache_slices(
                                                         block_idx,
                                                         axis=0)
         return cache
+        """
+        """The function to apply to each layer's cache and slices."""
+
+        def scan_body(carry_cache, scan_over):
+            block_idx, slice_to_insert = scan_over
+            reshaped_block = jax.lax.expand_dims(slice_to_insert,
+                                                 dimensions=(0, ))
+            updated_cache = jax.lax.dynamic_update_slice_in_dim(carry_cache,
+                                                                reshaped_block,
+                                                                block_idx,
+                                                                axis=0)
+            return updated_cache, None
+
+        # Stack slices into a single array for scanning
+        slices_array = jnp.stack(slices)
+
+        # Run the scan
+        final_cache, _ = jax.lax.scan(scan_body,
+                                      init=cache,
+                                      xs=(block_numbers, slices_array))
+        return final_cache
 
     return jax.tree.map(_update_layer, kv_caches, kv_cache_slices)
